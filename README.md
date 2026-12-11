@@ -1,37 +1,31 @@
-cat > README.md <<'EOF'
 # TRACE//LAB
 
 An AI Agent Reliability Workbench.
 
-TRACE//LAB is an observability-driven environment for investigating, reproducing, and improving failures in tool-using AI agents.
-
-The project combines a repository investigation agent, controlled MCP tools, reproducible fault injection, quantitative evaluation, and Sentry Agent Tracing.
+TRACE//LAB investigates, reproduces, and evaluates failures in tool-using AI agents.
 
 ## Core Capabilities
 
 - AI-powered repository incident investigation
-- MCP-based tool execution
-- Local and hosted model providers
-- Controlled agent failure injection
+- Controlled repository inspection tools
+- Local and hosted OpenAI-compatible model providers
+- Reproducible fault injection
 - Sentry Agent Tracing
-- Conversation and execution analysis
+- Execution and conversation analysis
 - Token, latency, reliability, and cost evaluation
-- Baseline versus optimized agent comparisons
 
 ## Architecture
 
 - Frontend: React and TypeScript
 - Backend: Python and FastAPI
-- Agent runtime: OpenAI Agents SDK with custom orchestration
+- Agent runtime: Application-owned orchestration
 - Tool integration: MCP and selected AgentForge capabilities
 - Local inference: Ollama
 - Hosted inference: OpenAI-compatible provider
 - Observability: Sentry Agent Tracing
-- Initial persistence: SQLite
+- Persistence: SQLite
 
 ## Experimental Focus
-
-TRACE//LAB investigates five failure categories:
 
 1. Tool latency
 2. Tool schema violations
@@ -39,32 +33,28 @@ TRACE//LAB investigates five failure categories:
 4. Unnecessary context consumption
 5. Intermittent tool failures
 
-## Evaluation
+## Day 2
 
-Agent behavior is evaluated through repeated controlled experiments using:
+Implemented the first repository investigation vertical slice:
 
-- Task success rate
-- Tool failure rate
-- Retry count
-- p50 and p95 latency
-- Input and output tokens
-- Total token consumption
-- Estimated inference cost
-- Failure recovery rate
+- Model-provider abstraction
+- Approved read-only repository tools
+- Bounded tool execution
+- Investigation orchestration
+- FastAPI endpoints
+- SQLite result persistence
+- Initial automated tests
 
-All reported performance results must originate from recorded experiments.
+## Safety
 
-## Project Status
-
-Day 1: Project specification and repository foundation.
+The initial API is intended for local development. Do not expose it publicly without authentication, repository isolation, and deployment-specific access controls.
 
 ## Challenge
 
-Sentry Agent Tracing Challenge 2026
+Sentry Agent Tracing Challenge 2026.
 
 Submission deadline: December 27, 2026.
 
 ## License
 
 MIT
-EOF
