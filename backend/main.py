@@ -6,12 +6,14 @@ from pydantic import BaseModel, Field
 from agent.engine import InvestigationEngine
 from agent.providers.openai_compatible import OpenAICompatibleProvider
 from backend.config import settings
+from backend.observability import initialize_sentry, sentry_enabled
 from backend.storage import (
     get_investigation,
     get_trace,
     initialize_database,
     save_investigation
 )
+
 
 app = FastAPI(
     title="TRACE-LAB",
@@ -28,6 +30,10 @@ class InvestigationRequest(BaseModel):
 @app.on_event("startup")
 def startup():
     initialize_database()
+    initialize_sentry(
+        settings.sentry_dsn,
+        settings.sentry_environment
+    )
 
 
 @app.get("/health")
@@ -35,7 +41,8 @@ def health():
     return {
         "status": "healthy",
         "application": settings.app_name,
-        "provider": settings.model_provider
+        "provider": settings.model_provider,
+        "sentry_enabled": sentry_enabled()
     }
 
 

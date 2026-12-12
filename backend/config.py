@@ -18,6 +18,8 @@ class Settings:
     hosted_model_api_key: str = os.getenv("HOSTED_MODEL_API_KEY", "")
     hosted_model_base_url: str = os.getenv("HOSTED_MODEL_BASE_URL", "")
     hosted_model_name: str = os.getenv("HOSTED_MODEL_NAME", "")
+    sentry_dsn: str = os.getenv("SENTRY_DSN", "")
+    sentry_environment: str = os.getenv("SENTRY_ENVIRONMENT", "development")
 
     def provider_config(self):
         if self.model_provider == "ollama":

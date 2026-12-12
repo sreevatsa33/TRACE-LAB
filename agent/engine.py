@@ -5,6 +5,7 @@ import uuid
 from agent.providers.openai_compatible import OpenAICompatibleProvider
 from agent.tools.repository import TOOL_DEFINITIONS, execute_tool
 from agent.tracing import TraceRecorder
+from backend.observability import sentry_span
 
 
 SYSTEM_PROMPT = """
@@ -174,6 +175,16 @@ class InvestigationEngine:
         self.max_tool_rounds = max_tool_rounds
 
     async def investigate(self, repository: str, issue: str) -> dict:
+        with sentry_span(
+            "trace-lab.investigation",
+            {
+                "trace_lab.model": getattr(self.provider, "model", "model"),
+                "trace_lab.operation": "investigation"
+            }
+        ):
+            return await self._investigate(repository, issue)
+
+    async def _investigate(self, repository: str, issue: str) -> dict:
         investigation_id = str(uuid.uuid4())
         started = time.perf_counter()
 
@@ -212,7 +223,14 @@ class InvestigationEngine:
                 )
 
                 try:
-                    response = await self.provider.chat(messages, TOOL_DEFINITIONS)
+                    with sentry_span(
+                        "trace-lab.model_call",
+                        {
+                            "trace_lab.round": round_number + 1,
+                            "trace_lab.model": getattr(self.provider, "model", "model")
+                        }
+                    ):
+                        response = await self.provider.chat(messages, TOOL_DEFINITIONS)
                 except Exception as error:
                     trace.end_event(
                         model_event_id,
@@ -301,7 +319,13 @@ class InvestigationEngine:
                             result = batch_results[cache_key]
                             cached = True
                         else:
-                            result = execute_tool(name, arguments, repository)
+                            with sentry_span(
+                                "trace-lab.tool_call",
+                                {
+                                    "trace_lab.tool": name
+                                }
+                            ):
+                                result = execute_tool(name, arguments, repository)
                             batch_results[cache_key] = result
 
                         if isinstance(result, dict) and "error" in result:
