@@ -8,6 +8,7 @@ from agent.providers.openai_compatible import OpenAICompatibleProvider
 from backend.config import settings
 from backend.storage import (
     get_investigation,
+    get_trace,
     initialize_database,
     save_investigation
 )
@@ -15,7 +16,7 @@ from backend.storage import (
 app = FastAPI(
     title="TRACE-LAB",
     description="AI Agent Reliability Workbench",
-    version="0.2.0"
+    version="0.3.0"
 )
 
 
@@ -63,6 +64,16 @@ async def create_investigation(request: InvestigationRequest):
         raise HTTPException(status_code=400, detail=str(error))
     except Exception as error:
         raise HTTPException(status_code=502, detail=f"Investigation failed: {error}")
+
+
+@app.get("/investigations/{investigation_id}/trace")
+def read_trace(investigation_id: str):
+    result = get_trace(investigation_id)
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="Trace not found")
+
+    return result
 
 
 @app.get("/investigations/{investigation_id}")

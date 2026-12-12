@@ -4,6 +4,7 @@ import uuid
 
 from agent.providers.openai_compatible import OpenAICompatibleProvider
 from agent.tools.repository import TOOL_DEFINITIONS, execute_tool
+from agent.tracing import TraceRecorder
 
 
 SYSTEM_PROMPT = """
@@ -33,6 +34,33 @@ Return a structured Markdown investigation report containing:
 5. Recommended next steps
 6. Remaining uncertainties
 """
+
+
+def build_tool_trace_attributes(name: str, arguments: dict, result: dict, cached: bool) -> dict:
+    attributes = {
+        "tool": name,
+        "cached": cached,
+        "argument_keys": sorted(arguments.keys())
+    }
+
+    if name == "read_repository_file":
+        attributes["path"] = arguments.get("path")
+
+    if name == "search_repository":
+        attributes["match_count"] = len(result.get("matches", []))
+
+    if name == "list_repository_files":
+        attributes["file_count"] = len(result.get("files", []))
+
+    if name == "read_repository_file" and isinstance(result.get("content"), str):
+        attributes["content_characters"] = len(result["content"])
+
+    if "truncated" in result:
+        attributes["truncated"] = bool(result["truncated"])
+
+    attributes["result_status"] = "error" if "error" in result else "success"
+
+    return attributes
 
 
 def build_fallback_report(evidence: list, stop_reason: str) -> str:
@@ -149,6 +177,11 @@ class InvestigationEngine:
         investigation_id = str(uuid.uuid4())
         started = time.perf_counter()
 
+        trace = TraceRecorder(
+            investigation_id,
+            {"repository_name": repository.rstrip("/").rsplit("/", 1)[-1]}
+        )
+
         messages = [
             {"role": "system", "content": SYSTEM_PROMPT},
             {
@@ -169,92 +202,192 @@ class InvestigationEngine:
         stop_reason = "unknown"
         report_source = "fallback"
 
-        for round_number in range(self.max_tool_rounds + 1):
-            response = await self.provider.chat(messages, TOOL_DEFINITIONS)
-            model_calls += 1
-
-            usage = response.get("usage") or {}
-            input_tokens += usage.get("prompt_tokens", 0) or 0
-            output_tokens += usage.get("completion_tokens", 0) or 0
-
-            choices = response.get("choices") or []
-
-            if not choices:
-                stop_reason = "model_returned_no_choices"
-                break
-
-            message = choices[0].get("message") or {}
-            calls = message.get("tool_calls") or []
-
-            if not calls:
-                content = message.get("content")
-                if isinstance(content, str) and content.strip():
-                    report = content.strip()
-                    report_source = "model"
-                    stop_reason = "model_completed"
-                else:
-                    stop_reason = "empty_model_response"
-                break
-
-            messages.append(message)
-
-            if round_number == self.max_tool_rounds:
-                stop_reason = "tool_execution_limit"
-                break
-
-            batch_results = {}
-
-            for call in calls:
-                tool_calls += 1
-                function = call.get("function", {})
-                name = function.get("name", "")
-                arguments = {}
+        try:
+            for round_number in range(self.max_tool_rounds + 1):
+                model_event_id = trace.start_event(
+                    "model_call",
+                    getattr(self.provider, "model", "model"),
+                    parent_event_id=trace.root_event_id,
+                    attributes={"round": round_number + 1}
+                )
 
                 try:
-                    arguments = json.loads(function.get("arguments") or "{}")
-
-                    if not isinstance(arguments, dict):
-                        raise ValueError("Tool arguments must be an object")
-
-                    cache_key = json.dumps([name, arguments], sort_keys=True)
-
-                    if cache_key in batch_results:
-                        result = batch_results[cache_key]
-                    else:
-                        result = execute_tool(name, arguments, repository)
-                        batch_results[cache_key] = result
+                    response = await self.provider.chat(messages, TOOL_DEFINITIONS)
                 except Exception as error:
-                    result = {"error": str(error)}
+                    trace.end_event(
+                        model_event_id,
+                        status="error",
+                        attributes={"error": str(error)}
+                    )
+                    raise
 
-                evidence.append({
-                    "tool": name,
-                    "arguments": arguments,
-                    "result": result
-                })
+                model_calls += 1
 
-                messages.append({
-                    "role": "tool",
-                    "tool_call_id": call.get("id", ""),
-                    "content": json.dumps(result, ensure_ascii=False)
-                })
+                usage = response.get("usage") or {}
+                prompt_tokens = usage.get("prompt_tokens", 0) or 0
+                completion_tokens = usage.get("completion_tokens", 0) or 0
 
-        if not report:
-            report = build_fallback_report(evidence, stop_reason)
+                input_tokens += prompt_tokens
+                output_tokens += completion_tokens
+
+                choices = response.get("choices") or []
+
+                if not choices:
+                    stop_reason = "model_returned_no_choices"
+                    trace.end_event(
+                        model_event_id,
+                        status="incomplete",
+                        attributes={
+                            "prompt_tokens": prompt_tokens,
+                            "completion_tokens": completion_tokens
+                        }
+                    )
+                    break
+
+                message = choices[0].get("message") or {}
+                calls = message.get("tool_calls") or []
+
+                trace.end_event(
+                    model_event_id,
+                    status="success" if calls or message.get("content") else "incomplete",
+                    attributes={
+                        "prompt_tokens": prompt_tokens,
+                        "completion_tokens": completion_tokens,
+                        "tool_call_count": len(calls)
+                    }
+                )
+
+                if not calls:
+                    content = message.get("content")
+                    if isinstance(content, str) and content.strip():
+                        report = content.strip()
+                        report_source = "model"
+                        stop_reason = "model_completed"
+                    else:
+                        stop_reason = "empty_model_response"
+                    break
+
+                messages.append(message)
+
+                if round_number == self.max_tool_rounds:
+                    stop_reason = "tool_execution_limit"
+                    break
+
+                batch_results = {}
+
+                for call in calls:
+                    tool_calls += 1
+                    function = call.get("function", {})
+                    name = function.get("name", "")
+                    arguments = {}
+                    cache_key = None
+                    cached = False
+
+                    tool_event_id = trace.start_event(
+                        "tool_call",
+                        name or "unknown_tool",
+                        parent_event_id=model_event_id
+                    )
+
+                    try:
+                        arguments = json.loads(function.get("arguments") or "{}")
+
+                        if not isinstance(arguments, dict):
+                            raise ValueError("Tool arguments must be an object")
+
+                        cache_key = json.dumps([name, arguments], sort_keys=True)
+
+                        if cache_key in batch_results:
+                            result = batch_results[cache_key]
+                            cached = True
+                        else:
+                            result = execute_tool(name, arguments, repository)
+                            batch_results[cache_key] = result
+
+                        if isinstance(result, dict) and "error" in result:
+                            tool_status = "error"
+                        else:
+                            tool_status = "success"
+
+                    except Exception as error:
+                        result = {"error": str(error)}
+                        tool_status = "error"
+
+                    evidence_item = {
+                        "tool": name,
+                        "arguments": arguments,
+                        "result": result
+                    }
+                    evidence.append(evidence_item)
+
+                    trace.end_event(
+                        tool_event_id,
+                        status=tool_status,
+                        attributes=build_tool_trace_attributes(
+                            name,
+                            arguments,
+                            result,
+                            cached
+                        )
+                    )
+
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": call.get("id", ""),
+                        "content": json.dumps(result, ensure_ascii=False)
+                    })
+
+            if not report:
+                report = build_fallback_report(evidence, stop_reason)
+
+            report_event_id = trace.start_event(
+                "report",
+                "investigation_report",
+                parent_event_id=trace.root_event_id,
+                attributes={"report_source": report_source}
+            )
+
+            trace.end_event(
+                report_event_id,
+                status="success",
+                attributes={
+                    "stop_reason": stop_reason,
+                    "report_length": len(report)
+                }
+            )
+
+            trace.finish(
+                "completed" if report_source == "model" else "completed_with_fallback",
+                {
+                    "report_source": report_source,
+                    "stop_reason": stop_reason
+                }
+            )
+
+        except Exception as error:
+            trace.finish(
+                "failed",
+                {"error": str(error)}
+            )
+            raise
 
         elapsed = time.perf_counter() - started
 
         return {
             "investigation_id": investigation_id,
+            "trace_id": trace.trace_id,
             "report": report,
             "report_source": report_source,
             "stop_reason": stop_reason,
             "evidence": evidence,
+            "trace_events": trace.events,
             "metrics": {
                 "duration_seconds": round(elapsed, 4),
                 "model_calls": model_calls,
                 "tool_calls": tool_calls,
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,
-                "total_tokens": input_tokens + output_tokens
+                "total_tokens": input_tokens + output_tokens,
+                "trace_events_count": len(trace.events)
             }
         }

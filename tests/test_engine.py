@@ -100,3 +100,10 @@ def test_investigation_generates_fallback_after_empty_model_response(tmp_path):
     assert result["metrics"]["model_calls"] == 2
     assert result["metrics"]["tool_calls"] == 1
     assert len(result["evidence"]) == 1
+    assert result["trace_id"] == result["investigation_id"]
+    assert result["metrics"]["trace_events_count"] == len(result["trace_events"])
+    assert result["trace_events"][0]["event_type"] == "trace"
+    assert result["trace_events"][0]["status"] == "completed_with_fallback"
+    assert any(event["event_type"] == "model_call" for event in result["trace_events"])
+    assert any(event["event_type"] == "tool_call" for event in result["trace_events"])
+    assert any(event["event_type"] == "report" for event in result["trace_events"])
