@@ -4,6 +4,13 @@ from pathlib import Path
 
 DATABASE_PATH = Path(__file__).resolve().parent.parent / "trace_lab.db"
 
+STATUS_SEVERITY = {
+    "failed": "critical",
+    "completed_with_fallback": "medium",
+    "completed": "low",
+    "unknown": "unknown"
+}
+
 
 def connect():
     connection = sqlite3.connect(DATABASE_PATH)
@@ -64,6 +71,11 @@ def initialize_database():
         connection.execute("""
             CREATE INDEX IF NOT EXISTS idx_trace_events_parent_id
             ON trace_events(parent_event_id)
+        """)
+
+        connection.execute("""
+            CREATE INDEX IF NOT EXISTS idx_investigations_created_at
+            ON investigations(created_at)
         """)
 
 
@@ -142,6 +154,144 @@ def save_investigation(repository: str, issue: str, result: dict):
                     json.dumps(event.get("attributes", {}), ensure_ascii=False)
                 )
             )
+
+
+def _get_status(result: dict, trace_status: str | None) -> str:
+    if trace_status:
+        return trace_status
+
+    events = result.get("trace_events", [])
+    root_event = next(
+        (event for event in events if event.get("event_type") == "trace"),
+        None
+    )
+
+    if root_event:
+        return root_event.get("status", "unknown")
+
+    return "unknown"
+
+
+def _investigation_summary(row) -> dict:
+    result = json.loads(row["result_json"])
+    status = _get_status(result, row["trace_status"])
+    metrics = result.get("metrics") or {}
+    report = result.get("report") or ""
+
+    return {
+        "investigation_id": row["investigation_id"],
+        "created_at": row["created_at"],
+        "repository": row["repository"],
+        "issue": row["issue"],
+        "status": status,
+        "severity": STATUS_SEVERITY.get(status, "unknown"),
+        "report_preview": report[:240],
+        "metrics": {
+            "duration_seconds": metrics.get("duration_seconds"),
+            "model_calls": metrics.get("model_calls"),
+            "tool_calls": metrics.get("tool_calls"),
+            "total_tokens": metrics.get("total_tokens")
+        }
+    }
+
+
+def list_investigations(
+    limit: int = 20,
+    offset: int = 0,
+    search: str | None = None,
+    status: str | None = None
+) -> dict:
+    query = """
+        SELECT
+            i.investigation_id,
+            i.created_at,
+            i.repository,
+            i.issue,
+            i.result_json,
+            t.status AS trace_status
+        FROM investigations i
+        LEFT JOIN traces t
+            ON t.investigation_id = i.investigation_id
+    """
+    parameters = []
+
+    if search:
+        query += """
+            WHERE (
+                i.repository LIKE ?
+                OR i.issue LIKE ?
+                OR i.investigation_id LIKE ?
+            )
+        """
+        term = f"%{search}%"
+        parameters.extend([term, term, term])
+
+    query += " ORDER BY i.created_at DESC, i.rowid DESC"
+
+    with connect() as connection:
+        rows = connection.execute(query, parameters).fetchall()
+
+    investigations = [_investigation_summary(row) for row in rows]
+
+    if status:
+        investigations = [
+            item for item in investigations
+            if item["status"] == status
+        ]
+
+    total = len(investigations)
+    items = investigations[offset:offset + limit]
+
+    return {
+        "items": items,
+        "total": total,
+        "limit": limit,
+        "offset": offset
+    }
+
+
+def get_dashboard_summary() -> dict:
+    with connect() as connection:
+        rows = connection.execute("""
+            SELECT i.result_json, t.status AS trace_status
+            FROM investigations i
+            LEFT JOIN traces t
+                ON t.investigation_id = i.investigation_id
+        """).fetchall()
+
+    counts = {
+        "completed": 0,
+        "completed_with_fallback": 0,
+        "failed": 0,
+        "unknown": 0
+    }
+
+    for row in rows:
+        result = json.loads(row["result_json"])
+        status = _get_status(result, row["trace_status"])
+
+        if status not in counts:
+            counts[status] = 0
+
+        counts[status] += 1
+
+    total = len(rows)
+    completed = counts["completed"]
+
+    return {
+        "total": total,
+        "completed": completed,
+        "completed_with_fallback": counts["completed_with_fallback"],
+        "failed": counts["failed"],
+        "unknown": counts["unknown"],
+        "success_rate": round(completed / total * 100, 1) if total else 0.0,
+        "severity_counts": {
+            "critical": counts["failed"],
+            "medium": counts["completed_with_fallback"],
+            "low": completed,
+            "unknown": counts["unknown"]
+        }
+    }
 
 
 def get_trace(investigation_id: str):
