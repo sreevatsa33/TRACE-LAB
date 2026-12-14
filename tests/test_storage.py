@@ -74,3 +74,97 @@ def test_legacy_investigations_remain_readable(tmp_path, monkeypatch):
     assert result is not None
     assert result["result"]["report"] == "Old report"
     assert storage.get_trace("legacy-1") is None
+def test_investigation_listing_search_and_pagination(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DATABASE_PATH", tmp_path / "test.db")
+    storage.initialize_database()
+
+    for index in range(3):
+        investigation_id = f"investigation-{index}"
+        trace = TraceRecorder(investigation_id)
+        trace.finish("completed" if index != 1 else "failed")
+
+        storage.save_investigation(
+            str(tmp_path / f"repo-{index}"),
+            f"Problem number {index}",
+            {
+                "investigation_id": investigation_id,
+                "trace_id": investigation_id,
+                "report": f"Report {index}",
+                "trace_events": trace.events,
+                "metrics": {
+                    "duration_seconds": 1.5,
+                    "model_calls": 2,
+                    "tool_calls": 3,
+                    "total_tokens": 100
+                }
+            }
+        )
+
+    first_page = storage.list_investigations(limit=2, offset=0)
+    second_page = storage.list_investigations(limit=2, offset=2)
+
+    assert first_page["total"] == 3
+    assert len(first_page["items"]) == 2
+    assert len(second_page["items"]) == 1
+
+    failed = storage.list_investigations(status="failed")
+    assert failed["total"] == 1
+    assert failed["items"][0]["severity"] == "critical"
+
+    searched = storage.list_investigations(search="Problem number 2")
+    assert searched["total"] == 1
+    assert searched["items"][0]["investigation_id"] == "investigation-2"
+
+
+def test_dashboard_summary_uses_recorded_trace_status(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DATABASE_PATH", tmp_path / "test.db")
+    storage.initialize_database()
+
+    statuses = [
+        "completed",
+        "completed",
+        "completed_with_fallback",
+        "failed"
+    ]
+
+    for index, status in enumerate(statuses):
+        investigation_id = f"summary-{index}"
+        trace = TraceRecorder(investigation_id)
+        trace.finish(status)
+
+        storage.save_investigation(
+            str(tmp_path),
+            f"Issue {index}",
+            {
+                "investigation_id": investigation_id,
+                "trace_id": investigation_id,
+                "report": f"Report {index}",
+                "trace_events": trace.events
+            }
+        )
+
+    summary = storage.get_dashboard_summary()
+
+    assert summary["total"] == 4
+    assert summary["completed"] == 2
+    assert summary["completed_with_fallback"] == 1
+    assert summary["failed"] == 1
+    assert summary["unknown"] == 0
+    assert summary["success_rate"] == 50.0
+    assert summary["severity_counts"] == {
+        "critical": 1,
+        "medium": 1,
+        "low": 2,
+        "unknown": 0
+    }
+
+
+def test_dashboard_summary_handles_empty_database(tmp_path, monkeypatch):
+    monkeypatch.setattr(storage, "DATABASE_PATH", tmp_path / "test.db")
+    storage.initialize_database()
+
+    summary = storage.get_dashboard_summary()
+
+    assert summary["total"] == 0
+    assert summary["success_rate"] == 0.0
+    assert summary["severity_counts"]["critical"] == 0
