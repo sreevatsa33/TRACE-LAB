@@ -1128,3 +1128,105 @@
     line-height: 1.8;
   }
 }
+.trace-tree-node { width: 100%; }
+.trace-tree-row { display: flex; align-items: stretch; gap: 6px; width: 100%; }
+.trace-tree-toggle {
+  flex: 0 0 24px;
+  align-self: center;
+  height: 24px;
+  border: 1px solid var(--border, rgba(255,255,255,.12));
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+.trace-tree-spacer { flex: 0 0 24px; }
+.trace-event-select {
+  flex: 1;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.trace-event-select.selected {
+  background: rgba(100,160,255,.09);
+  outline: 1px solid rgba(100,160,255,.28);
+}
+.trace-tree-children { width: 100%; }
+.trace-event-inspector, .trace-waterfall {
+  margin-top: 22px;
+  padding: 18px;
+  border: 1px solid var(--border, rgba(255,255,255,.12));
+  border-radius: 8px;
+  background: rgba(255,255,255,.02);
+}
+.trace-inspector-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.trace-inspector-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+.trace-inspector-grid > div > span, .trace-inspector-label {
+  color: var(--text-muted,#9299a5);
+  font-size: 10px;
+  letter-spacing: .09em;
+  text-transform: uppercase;
+}
+.trace-inspector-grid > div > strong {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 500;
+}
+.trace-inspector-attributes {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border,rgba(255,255,255,.12));
+}
+.trace-waterfall-row {
+  display: grid;
+  grid-template-columns: minmax(100px,180px) minmax(0,1fr) 75px;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+.trace-waterfall-name, .trace-waterfall-duration {
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.trace-waterfall-track {
+  position: relative;
+  height: 12px;
+  border-radius: 4px;
+  background: rgba(255,255,255,.06);
+}
+.trace-waterfall-bar {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  min-width: 2px;
+  border-radius: 4px;
+  background: #6598d9;
+}
+.trace-waterfall-bar.error, .trace-waterfall-bar.failed {
+  background: #d96b6b;
+}
+@media (max-width: 700px) {
+  .trace-tree-row { gap: 4px; }
+  .trace-inspector-grid { grid-template-columns: 1fr; }
+  .trace-event-inspector, .trace-waterfall { padding: 13px; }
+  .trace-waterfall-row {
+    grid-template-columns: minmax(75px,110px) minmax(0,1fr) 60px;
+    gap: 7px;
+  }
+}
