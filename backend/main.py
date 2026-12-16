@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 from agent.engine import InvestigationEngine
 from agent.providers.openai_compatible import OpenAICompatibleProvider
 from backend.config import settings
+from backend.evidence_graph import build_evidence_graph
 from backend.observability import initialize_sentry, sentry_enabled
 from backend.storage import (
     get_dashboard_summary,
@@ -101,6 +102,16 @@ def read_trace(investigation_id: str):
 
     if result is None:
         raise HTTPException(status_code=404, detail="Trace not found")
+
+    return result
+
+
+@app.get("/investigations/{investigation_id}/graph")
+def read_evidence_graph(investigation_id: str):
+    result = build_evidence_graph(investigation_id)
+
+    if result is None:
+        raise HTTPException(status_code=404, detail="Investigation not found")
 
     return result
 

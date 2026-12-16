@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
+import EvidenceGraph from './EvidenceGraph'
 import './App.css'
 
 type HealthResponse = {
@@ -232,6 +233,7 @@ function App() {
   }, [selectedId])
 
   const refresh = () => setRefreshKey((value) => value + 1)
+
   const launchInvestigation = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     setLaunching(true)
@@ -466,6 +468,9 @@ function App() {
                 <div><span>TOOL CALLS</span><strong>{formatNumber(detail.result.metrics?.tool_calls)}</strong></div>
                 <div><span>TOTAL TOKENS</span><strong>{formatNumber(detail.result.metrics?.total_tokens)}</strong></div>
               </div>
+
+              <EvidenceGraph investigationId={selectedId} />
+
               <div className="report-panel">
                 <div className="subsection-heading"><span>INVESTIGATION REPORT</span><span>{detail.result.report_source?.toUpperCase() ?? 'REPORT'}</span></div>
                 <pre className="report-content">{detail.result.report || 'No report was recorded.'}</pre>
@@ -529,7 +534,7 @@ function App() {
 
       <footer className="footer">
         <span>TRACE//LAB <span className="footer-muted">— RELIABILITY THROUGH EVIDENCE</span></span>
-        <span>DAY 07 / EXECUTION TIMELINE</span>
+        <span>DAY 08 / EVIDENCE GRAPH</span>
       </footer>
     </main>
   )
