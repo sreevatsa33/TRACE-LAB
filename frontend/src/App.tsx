@@ -67,6 +67,34 @@ type TraceResponse = {
   events: TraceEvent[]
 }
 type TraceTreeNode = TraceEvent & { children: TraceTreeNode[] }
+type FailureAutopsy = {
+  classification: string
+  severity: string
+  title: string
+  summary: string
+  recovered: boolean
+  root_status: string
+  stop_reason: string
+  report_source: string
+  primary_failure: {
+    stage?: string
+    category?: string
+    error_type?: string
+    tool?: string
+    stop_reason?: string
+  } | null
+  failed_events: {
+    event_id: string | null
+    event_type: string
+    name: string
+    status: string
+    started_at: string | null
+    duration_ms: number | null
+    error_type?: string
+    failure_category?: string
+  }[]
+  recommended_actions: string[]
+}
 type ApiState = 'checking' | 'online' | 'offline'
 
 const API = '/api'
@@ -148,6 +176,8 @@ function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<InvestigationDetail | null>(null)
   const [trace, setTrace] = useState<TraceResponse | null>(null)
+  const [autopsy, setAutopsy] = useState<FailureAutopsy | null>(null)
+  const [autopsyError, setAutopsyError] = useState('')
   const [expandedTraceEvents, setExpandedTraceEvents] = useState<Set<string>>(new Set())
   const [selectedTraceEvent, setSelectedTraceEvent] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -210,20 +240,27 @@ function App() {
       setDetailError('')
       setDetail(null)
       setTrace(null)
+      setAutopsy(null)
+      setAutopsyError('')
       setSelectedTraceEvent(null)
       setExpandedTraceEvents(new Set())
       try {
-        const [investigation, traceData] = await Promise.all([
+        const [investigation, traceData, autopsyData] = await Promise.all([
           request<InvestigationDetail>(`/investigations/${selectedId}`),
           request<TraceResponse>(`/investigations/${selectedId}/trace`),
+          request<FailureAutopsy>(`/investigations/${selectedId}/autopsy`),
         ])
         if (!active) return
         setDetail(investigation)
         setTrace(traceData)
+        setAutopsy(autopsyData)
         setSelectedTraceEvent(traceData.root_event_id)
         setExpandedTraceEvents(new Set([traceData.root_event_id]))
       } catch (loadError) {
-        if (active) setDetailError(loadError instanceof Error ? loadError.message : 'Unable to load investigation')
+        if (active) {
+          setDetailError(loadError instanceof Error ? loadError.message : 'Unable to load investigation')
+          setAutopsyError('Unable to load failure analysis.')
+        }
       } finally {
         if (active) setDetailLoading(false)
       }
@@ -462,6 +499,122 @@ function App() {
                 <div><span>REPOSITORY</span><strong>{detail.repository}</strong></div>
               </div>
               <div className="detail-issue"><span>REPORTED ISSUE</span><p>{detail.issue}</p></div>
+
+              <section className="autopsy-panel">
+                <div className="subsection-heading">
+                  <span>FAILURE AUTOPSY</span>
+                  <span>{autopsy ? statusLabel(autopsy.classification) : 'ANALYSIS'}</span>
+                </div>
+
+                {autopsyError ? (
+                  <p className="trace-unavailable">{autopsyError}</p>
+                ) : !autopsy ? (
+                  <p className="trace-unavailable">Loading failure analysis…</p>
+                ) : (
+                  <>
+                    <div className="autopsy-overview">
+                      <div className="autopsy-title-row">
+                        <div>
+                          <span className="autopsy-kicker">PRIMARY ASSESSMENT</span>
+                          <h3>{autopsy.title}</h3>
+                        </div>
+                        <span className={`autopsy-severity ${autopsy.severity}`}>
+                          {autopsy.severity.toUpperCase()}
+                        </span>
+                      </div>
+                      <p className="autopsy-summary">{autopsy.summary}</p>
+                      <div className="autopsy-facts">
+                        <div>
+                          <span>ROOT TRACE</span>
+                          <strong>{statusLabel(autopsy.root_status)}</strong>
+                        </div>
+                        <div>
+                          <span>RECOVERY</span>
+                          <strong>{autopsy.recovered ? 'RECOVERED' : 'NOT RECOVERED'}</strong>
+                        </div>
+                        <div>
+                          <span>STOP REASON</span>
+                          <strong>{statusLabel(autopsy.stop_reason)}</strong>
+                        </div>
+                        <div>
+                          <span>REPORT SOURCE</span>
+                          <strong>{autopsy.report_source.toUpperCase()}</strong>
+                        </div>
+                      </div>
+                    </div>
+
+                    {autopsy.primary_failure && (
+                      <div className="autopsy-block">
+                        <span className="autopsy-kicker">PRIMARY FAILURE</span>
+                        <div className="autopsy-facts">
+                          <div>
+                            <span>STAGE</span>
+                            <strong>{autopsy.primary_failure.stage || '—'}</strong>
+                          </div>
+                          <div>
+                            <span>CATEGORY</span>
+                            <strong>{autopsy.primary_failure.category || '—'}</strong>
+                          </div>
+                          {autopsy.primary_failure.error_type && (
+                            <div>
+                              <span>ERROR TYPE</span>
+                              <strong>{autopsy.primary_failure.error_type}</strong>
+                            </div>
+                          )}
+                          {autopsy.primary_failure.tool && (
+                            <div>
+                              <span>TOOL</span>
+                              <strong>{autopsy.primary_failure.tool}</strong>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="autopsy-block">
+                      <div className="subsection-heading">
+                        <span>FAILED TRACE EVENTS</span>
+                        <span>{autopsy.failed_events.length} RECORDED</span>
+                      </div>
+                      {autopsy.failed_events.length === 0 ? (
+                        <p className="trace-unavailable">No failed trace events were recorded.</p>
+                      ) : (
+                        <div className="autopsy-failure-list">
+                          {autopsy.failed_events.map((event, index) => (
+                            <div className="autopsy-failure-row" key={event.event_id || `${event.name}-${index}`}>
+                              <span className="trace-event-dot error" />
+                              <div>
+                                <strong>{event.name}</strong>
+                                <span>{event.event_type.replaceAll('_', ' ')} · {event.error_type || event.failure_category || 'Execution error'}</span>
+                              </div>
+                              <span className="trace-event-status error">ERROR</span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="autopsy-block">
+                      <span className="autopsy-kicker">RECOMMENDED RECOVERY ACTIONS</span>
+                      {autopsy.recommended_actions.length > 0 ? (
+                        <ol className="autopsy-actions">
+                          {autopsy.recommended_actions.map((action, index) => (
+                            <li key={`${index}-${action}`}>{action}</li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p className="trace-unavailable">No recovery actions are required for this execution.</p>
+                      )}
+                    </div>
+
+                    <p className="autopsy-disclaimer">
+                      This assessment is derived from recorded execution events and status metadata.
+                      It does not independently establish the underlying code-level root cause.
+                    </p>
+                  </>
+                )}
+              </section>
+
               <div className="detail-metrics">
                 <div><span>DURATION</span><strong>{formatDuration(detail.result.metrics?.duration_seconds)}</strong></div>
                 <div><span>MODEL CALLS</span><strong>{formatNumber(detail.result.metrics?.model_calls)}</strong></div>
@@ -534,7 +687,7 @@ function App() {
 
       <footer className="footer">
         <span>TRACE//LAB <span className="footer-muted">— RELIABILITY THROUGH EVIDENCE</span></span>
-        <span>DAY 08 / EVIDENCE GRAPH</span>
+        <span>DAY 09 / FAILURE AUTOPSY</span>
       </footer>
     </main>
   )

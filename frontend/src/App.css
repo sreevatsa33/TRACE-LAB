@@ -1230,3 +1230,165 @@
     gap: 7px;
   }
 }
+.autopsy-panel {
+  margin: 28px 0;
+  padding: 24px;
+  border: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.018);
+}
+
+.autopsy-overview {
+  padding: 20px 0;
+}
+
+.autopsy-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.autopsy-title-row h3 {
+  margin: 8px 0 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.autopsy-kicker {
+  display: block;
+  color: var(--muted, #9297a5);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.5px;
+}
+
+.autopsy-severity {
+  padding: 6px 10px;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.autopsy-severity.critical {
+  color: #ff7777;
+}
+
+.autopsy-severity.medium {
+  color: #e6b66c;
+}
+
+.autopsy-severity.low {
+  color: #7bc9a1;
+}
+
+.autopsy-summary {
+  max-width: 760px;
+  margin: 14px 0 20px;
+  color: var(--muted, #a0a4af);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.autopsy-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px;
+}
+
+.autopsy-facts > div {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  min-width: 0;
+}
+
+.autopsy-facts > div > span {
+  color: var(--muted, #9297a5);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+}
+
+.autopsy-facts > div > strong {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.autopsy-block {
+  padding: 20px 0;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.1));
+}
+
+.autopsy-failure-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.autopsy-failure-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 13px 0;
+  border-bottom: 1px solid var(--border, rgba(255, 255, 255, 0.07));
+}
+
+.autopsy-failure-row > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.autopsy-failure-row > div strong {
+  overflow-wrap: anywhere;
+  font-size: 12px;
+}
+
+.autopsy-failure-row > div span {
+  color: var(--muted, #9297a5);
+  font-size: 11px;
+}
+
+.autopsy-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 16px 0 0;
+  padding-left: 22px;
+}
+
+.autopsy-actions li {
+  padding-left: 5px;
+  color: var(--muted, #b0b4be);
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.autopsy-disclaimer {
+  margin: 10px 0 0;
+  padding-top: 14px;
+  border-top: 1px solid var(--border, rgba(255, 255, 255, 0.08));
+  color: var(--muted, #9297a5);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+@media (max-width: 640px) {
+  .autopsy-panel {
+    padding: 16px;
+  }
+
+  .autopsy-title-row {
+    flex-direction: column;
+  }
+
+  .autopsy-facts {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
