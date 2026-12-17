@@ -7,6 +7,7 @@ from agent.engine import InvestigationEngine
 from agent.providers.openai_compatible import OpenAICompatibleProvider
 from backend.config import settings
 from backend.evidence_graph import build_evidence_graph
+from backend.failure_autopsy import build_failure_autopsy
 from backend.observability import initialize_sentry, sentry_enabled
 from backend.storage import (
     get_dashboard_summary,
@@ -94,6 +95,21 @@ async def create_investigation(request: InvestigationRequest):
         raise HTTPException(status_code=400, detail=str(error))
     except Exception as error:
         raise HTTPException(status_code=502, detail=f"Investigation failed: {error}")
+
+
+@app.get("/investigations/{investigation_id}/autopsy")
+def read_failure_autopsy(investigation_id: str):
+    investigation = get_investigation(investigation_id)
+
+    if investigation is None:
+        raise HTTPException(status_code=404, detail="Investigation not found")
+
+    trace = get_trace(investigation_id)
+
+    return build_failure_autopsy(
+        investigation.get("result") or {},
+        trace
+    )
 
 
 @app.get("/investigations/{investigation_id}/trace")

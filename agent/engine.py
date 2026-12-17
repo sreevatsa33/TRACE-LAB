@@ -5,6 +5,7 @@ import uuid
 from agent.providers.openai_compatible import OpenAICompatibleProvider
 from agent.tools.repository import TOOL_DEFINITIONS, execute_tool
 from agent.tracing import TraceRecorder
+from backend.failure_autopsy import build_failure_autopsy
 from backend.observability import sentry_span
 
 
@@ -37,7 +38,12 @@ Return a structured Markdown investigation report containing:
 """
 
 
-def build_tool_trace_attributes(name: str, arguments: dict, result: dict, cached: bool) -> dict:
+def build_tool_trace_attributes(
+    name: str,
+    arguments: dict,
+    result: dict,
+    cached: bool
+) -> dict:
     attributes = {
         "tool": name,
         "cached": cached,
@@ -64,7 +70,39 @@ def build_tool_trace_attributes(name: str, arguments: dict, result: dict, cached
     return attributes
 
 
-def build_fallback_report(evidence: list, stop_reason: str) -> str:
+def provider_failure_summary(error: Exception) -> str:
+    error_type = type(error).__name__
+
+    if "Timeout" in error_type:
+        return "The model provider request timed out before returning a response."
+
+    if error_type == "ConnectError":
+        return "TRACE-LAB could not establish a connection to the model provider."
+
+    if error_type == "HTTPStatusError":
+        status_code = getattr(
+            getattr(error, "response", None),
+            "status_code",
+            None
+        )
+        if status_code is not None:
+            return (
+                "The model provider rejected the request "
+                f"with HTTP status {status_code}."
+            )
+        return "The model provider returned an unsuccessful HTTP response."
+
+    if error_type == "JSONDecodeError":
+        return "The model provider response could not be decoded as JSON."
+
+    return f"The model provider request failed ({error_type})."
+
+
+def build_fallback_report(
+    evidence: list,
+    stop_reason: str,
+    failure: dict | None = None
+) -> str:
     successful_reads = []
     successful_searches = []
     successful_lists = []
@@ -76,7 +114,9 @@ def build_fallback_report(evidence: list, stop_reason: str) -> str:
 
         if "error" in result:
             failures.append(
-                f"- `{tool}` with arguments `{json.dumps(item.get('arguments', {}), ensure_ascii=False)}`: {result['error']}"
+                f"- `{tool}` with arguments "
+                f"`{json.dumps(item.get('arguments', {}), ensure_ascii=False)}`: "
+                f"{result['error']}"
             )
             continue
 
@@ -86,7 +126,9 @@ def build_fallback_report(evidence: list, stop_reason: str) -> str:
 
             if isinstance(content, str) and path:
                 line_count = len(content.splitlines())
-                successful_reads.append((path, line_count, result.get("truncated", False)))
+                successful_reads.append(
+                    (path, line_count, result.get("truncated", False))
+                )
 
         elif tool == "search_repository":
             successful_searches.append(result)
@@ -97,14 +139,26 @@ def build_fallback_report(evidence: list, stop_reason: str) -> str:
     lines = [
         "## Investigation status",
         "",
-        "The model did not produce a usable final report. TRACE-LAB generated this execution summary from the recorded tool evidence.",
+        "The model did not produce a usable final report. TRACE-LAB generated "
+        "this execution summary from the recorded tool evidence.",
         "",
         f"**Stopping reason:** `{stop_reason}`",
         "",
         "This is an evidence inventory, not a model-authored root-cause analysis.",
-        "",
-        "## Repository structure"
+        ""
     ]
+
+    if failure:
+        lines.extend([
+            "## Execution failure",
+            "",
+            failure.get("summary", "The model provider request failed."),
+            "",
+            f"**Failure type:** `{failure.get('error_type', 'UnknownError')}`",
+            ""
+        ])
+
+    lines.append("## Repository structure")
 
     if successful_lists:
         latest = successful_lists[-1]
@@ -122,7 +176,9 @@ def build_fallback_report(evidence: list, stop_reason: str) -> str:
     if successful_reads:
         for path, line_count, truncated in successful_reads:
             suffix = "; content truncated" if truncated else ""
-            lines.append(f"- `{path}`: successfully read {line_count} lines{suffix}.")
+            lines.append(
+                f"- `{path}`: successfully read {line_count} lines{suffix}."
+            )
     else:
         lines.append("- No source files were successfully read.")
 
@@ -170,7 +226,11 @@ def build_fallback_report(evidence: list, stop_reason: str) -> str:
 
 
 class InvestigationEngine:
-    def __init__(self, provider: OpenAICompatibleProvider, max_tool_rounds: int = 6):
+    def __init__(
+        self,
+        provider: OpenAICompatibleProvider,
+        max_tool_rounds: int = 6
+    ):
         self.provider = provider
         self.max_tool_rounds = max_tool_rounds
 
@@ -209,9 +269,11 @@ class InvestigationEngine:
         tool_calls = 0
         input_tokens = 0
         output_tokens = 0
+        usage_reported_calls = 0
         report = ""
         stop_reason = "unknown"
         report_source = "fallback"
+        failure = None
 
         try:
             for round_number in range(self.max_tool_rounds + 1):
@@ -227,23 +289,54 @@ class InvestigationEngine:
                         "trace-lab.model_call",
                         {
                             "trace_lab.round": round_number + 1,
-                            "trace_lab.model": getattr(self.provider, "model", "model")
+                            "trace_lab.model": getattr(
+                                self.provider,
+                                "model",
+                                "model"
+                            )
                         }
                     ):
-                        response = await self.provider.chat(messages, TOOL_DEFINITIONS)
+                        response = await self.provider.chat(
+                            messages,
+                            TOOL_DEFINITIONS
+                        )
+
                 except Exception as error:
+                    error_type = type(error).__name__
+
+                    failure = {
+                        "category": "model_provider",
+                        "stage": "model_call",
+                        "error_type": error_type,
+                        "summary": provider_failure_summary(error),
+                        "recovered": False
+                    }
+
                     trace.end_event(
                         model_event_id,
                         status="error",
-                        attributes={"error": str(error)}
+                        attributes={
+                            "error_type": error_type,
+                            "failure_category": "model_provider"
+                        }
                     )
-                    raise
+
+                    stop_reason = "provider_error"
+                    break
 
                 model_calls += 1
 
                 usage = response.get("usage") or {}
+                has_usage = (
+                    "prompt_tokens" in usage
+                    or "completion_tokens" in usage
+                )
+
                 prompt_tokens = usage.get("prompt_tokens", 0) or 0
                 completion_tokens = usage.get("completion_tokens", 0) or 0
+
+                if has_usage:
+                    usage_reported_calls += 1
 
                 input_tokens += prompt_tokens
                 output_tokens += completion_tokens
@@ -267,7 +360,11 @@ class InvestigationEngine:
 
                 trace.end_event(
                     model_event_id,
-                    status="success" if calls or message.get("content") else "incomplete",
+                    status=(
+                        "success"
+                        if calls or message.get("content")
+                        else "incomplete"
+                    ),
                     attributes={
                         "prompt_tokens": prompt_tokens,
                         "completion_tokens": completion_tokens,
@@ -277,12 +374,14 @@ class InvestigationEngine:
 
                 if not calls:
                     content = message.get("content")
+
                     if isinstance(content, str) and content.strip():
                         report = content.strip()
                         report_source = "model"
                         stop_reason = "model_completed"
                     else:
                         stop_reason = "empty_model_response"
+
                     break
 
                 messages.append(message)
@@ -298,7 +397,6 @@ class InvestigationEngine:
                     function = call.get("function", {})
                     name = function.get("name", "")
                     arguments = {}
-                    cache_key = None
                     cached = False
 
                     tool_event_id = trace.start_event(
@@ -308,12 +406,19 @@ class InvestigationEngine:
                     )
 
                     try:
-                        arguments = json.loads(function.get("arguments") or "{}")
+                        arguments = json.loads(
+                            function.get("arguments") or "{}"
+                        )
 
                         if not isinstance(arguments, dict):
-                            raise ValueError("Tool arguments must be an object")
+                            raise ValueError(
+                                "Tool arguments must be an object"
+                            )
 
-                        cache_key = json.dumps([name, arguments], sort_keys=True)
+                        cache_key = json.dumps(
+                            [name, arguments],
+                            sort_keys=True
+                        )
 
                         if cache_key in batch_results:
                             result = batch_results[cache_key]
@@ -321,11 +426,14 @@ class InvestigationEngine:
                         else:
                             with sentry_span(
                                 "trace-lab.tool_call",
-                                {
-                                    "trace_lab.tool": name
-                                }
+                                {"trace_lab.tool": name}
                             ):
-                                result = execute_tool(name, arguments, repository)
+                                result = execute_tool(
+                                    name,
+                                    arguments,
+                                    repository
+                                )
+
                             batch_results[cache_key] = result
 
                         if isinstance(result, dict) and "error" in result:
@@ -337,12 +445,11 @@ class InvestigationEngine:
                         result = {"error": str(error)}
                         tool_status = "error"
 
-                    evidence_item = {
+                    evidence.append({
                         "tool": name,
                         "arguments": arguments,
                         "result": result
-                    }
-                    evidence.append(evidence_item)
+                    })
 
                     trace.end_event(
                         tool_event_id,
@@ -358,11 +465,18 @@ class InvestigationEngine:
                     messages.append({
                         "role": "tool",
                         "tool_call_id": call.get("id", ""),
-                        "content": json.dumps(result, ensure_ascii=False)
+                        "content": json.dumps(
+                            result,
+                            ensure_ascii=False
+                        )
                     })
 
             if not report:
-                report = build_fallback_report(evidence, stop_reason)
+                report = build_fallback_report(
+                    evidence,
+                    stop_reason,
+                    failure
+                )
 
             report_event_id = trace.start_event(
                 "report",
@@ -380,29 +494,40 @@ class InvestigationEngine:
                 }
             )
 
-            trace.finish(
-                "completed" if report_source == "model" else "completed_with_fallback",
-                {
-                    "report_source": report_source,
-                    "stop_reason": stop_reason
-                }
-            )
+            if failure:
+                root_status = "failed"
+            elif report_source == "model":
+                root_status = "completed"
+            else:
+                root_status = "completed_with_fallback"
+
+            root_attributes = {
+                "report_source": report_source,
+                "stop_reason": stop_reason
+            }
+
+            if failure:
+                root_attributes["failure_category"] = failure["category"]
+                root_attributes["failure_stage"] = failure["stage"]
+
+            trace.finish(root_status, root_attributes)
 
         except Exception as error:
             trace.finish(
                 "failed",
-                {"error": str(error)}
+                {"failure_category": "unexpected_execution_error"}
             )
             raise
 
         elapsed = time.perf_counter() - started
 
-        return {
+        result = {
             "investigation_id": investigation_id,
             "trace_id": trace.trace_id,
             "report": report,
             "report_source": report_source,
             "stop_reason": stop_reason,
+            "failure": failure,
             "evidence": evidence,
             "trace_events": trace.events,
             "metrics": {
@@ -412,6 +537,12 @@ class InvestigationEngine:
                 "input_tokens": input_tokens,
                 "output_tokens": output_tokens,
                 "total_tokens": input_tokens + output_tokens,
+                "token_usage_available": usage_reported_calls > 0,
+                "usage_reported_calls": usage_reported_calls,
                 "trace_events_count": len(trace.events)
             }
         }
+
+        result["failure_autopsy"] = build_failure_autopsy(result)
+
+        return result
