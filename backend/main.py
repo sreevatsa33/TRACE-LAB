@@ -140,3 +140,8 @@ def read_investigation(investigation_id: str):
         raise HTTPException(status_code=404, detail="Investigation not found")
 
     return result
+
+
+from backend.replay_api import router as replay_router
+
+app.include_router(replay_router)
