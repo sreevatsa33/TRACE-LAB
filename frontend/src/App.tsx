@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import EvidenceGraph from './EvidenceGraph'
 import './App.css'
+import IncidentReplay from './IncidentReplay'
 
 type HealthResponse = {
   status: string
@@ -622,7 +623,9 @@ function App() {
                 <div><span>TOTAL TOKENS</span><strong>{formatNumber(detail.result.metrics?.total_tokens)}</strong></div>
               </div>
 
-              <EvidenceGraph investigationId={selectedId} />
+              <IncidentReplay investigationId={selectedId} />
+
+      <EvidenceGraph investigationId={selectedId} />
 
               <div className="report-panel">
                 <div className="subsection-heading"><span>INVESTIGATION REPORT</span><span>{detail.result.report_source?.toUpperCase() ?? 'REPORT'}</span></div>
