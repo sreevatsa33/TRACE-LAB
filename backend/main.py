@@ -145,3 +145,7 @@ def read_investigation(investigation_id: str):
 from backend.replay_api import router as replay_router
 
 app.include_router(replay_router)
+
+
+from .counterfactual_experiments import router as counterfactual_experiments_router
+app.include_router(counterfactual_experiments_router)
