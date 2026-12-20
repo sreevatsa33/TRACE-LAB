@@ -153,3 +153,7 @@ app.include_router(counterfactual_experiments_router)
 
 from backend.reliability_fingerprint import router as reliability_fingerprint_router
 app.include_router(reliability_fingerprint_router)
+
+
+from backend.reports import router as reports_router
+app.include_router(reports_router)
