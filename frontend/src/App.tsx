@@ -1,3 +1,4 @@
+import ReliabilityFingerprint from "./ReliabilityFingerprint";
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import EvidenceGraph from './EvidenceGraph'
@@ -692,7 +693,9 @@ function App() {
         <span>TRACE//LAB <span className="footer-muted">— RELIABILITY THROUGH EVIDENCE</span></span>
         <span>DAY 09 / FAILURE AUTOPSY</span>
       </footer>
-    </main>
+    
+<ReliabilityFingerprint />
+</main>
   )
 }
 
