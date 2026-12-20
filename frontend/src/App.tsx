@@ -1,3 +1,4 @@
+import InvestigationReports from "./InvestigationReports";
 import ReliabilityFingerprint from "./ReliabilityFingerprint";
 import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
@@ -695,6 +696,8 @@ function App() {
       </footer>
     
 <ReliabilityFingerprint />
+
+<InvestigationReports />
 </main>
   )
 }
