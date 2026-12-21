@@ -1,3 +1,4 @@
+from backend.security_hardening import SecurityHeadersMiddleware
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Query
@@ -157,3 +158,5 @@ app.include_router(reliability_fingerprint_router)
 
 from backend.reports import router as reports_router
 app.include_router(reports_router)
+
+app.add_middleware(SecurityHeadersMiddleware)
