@@ -25,6 +25,7 @@ EXCLUDED = {
     "scripts/security_check.py",
 }
 
+
 def main():
     result = subprocess.run(
         ["git", "ls-files"],
@@ -42,7 +43,9 @@ def main():
         if filename in EXCLUDED:
             continue
 
-        if path.name == ".env" or path.name.startswith(".env."):
+        if path.name == ".env.example":
+            pass
+        elif path.name == ".env" or path.name.startswith(".env."):
             findings.append((filename, "Tracked environment file"))
             continue
 

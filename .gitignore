@@ -1,4 +1,3 @@
-cat > .gitignore <<'EOF'
 .env
 .env.*
 !.env.example
@@ -19,4 +18,3 @@ build/
 coverage/
 htmlcov/
 results/private/
-EOF
