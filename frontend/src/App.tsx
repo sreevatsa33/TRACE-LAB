@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import EvidenceGraph from './EvidenceGraph'
 import './App.css'
+import './christmas.css'
 import IncidentReplay from './IncidentReplay'
 
 type HealthResponse = {
