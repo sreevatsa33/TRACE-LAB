@@ -1,335 +1,221 @@
 
 # TRACE-LAB
 
-### AI Agent Reliability Workbench
+### An AI Agent Reliability Workbench for investigating failures, replaying incidents, and testing interventions.
 
-**Investigate. Reproduce. Measure. Improve.**
+AI agents are becoming more complex. They call tools, make multiple model requests, and execute multi-step workflows.
 
-A reliability workbench for understanding AI agent execution, investigating failures, comparing model behavior, and measuring system reliability.
+When something goes wrong, the final response rarely explains the entire failure.
 
-[![Python](https://img.shields.io/badge/Python-3.13+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-Frontend-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Vite](https://img.shields.io/badge/Vite-Build-646CFF?logo=vite&logoColor=white)](https://vite.dev/)
+TRACE-LAB helps developers investigate what happened, inspect execution evidence, replay recorded incidents, and compare potential interventions using measurable reliability indicators.
 
----
+The goal is to move AI debugging beyond inspecting the final answer.
 
-## Overview
+## Why TRACE-LAB?
 
-AI agents can fail in ways that are difficult to reproduce, understand, and debug. Failed model calls, unsuccessful tool executions, unexpected latency, and inconsistent model behavior can make agents unreliable and difficult to maintain.
+A failed AI interaction can involve several different problems:
 
-**TRACE-LAB** is an AI Agent Reliability Workbench designed to make these problems observable and measurable.
+- An incorrect tool call.
+- An unexpected execution path.
+- Excessive latency.
+- Token usage that is difficult to explain.
+- A failure that is hard to reproduce.
+- A proposed fix whose impact has not been measured.
 
-It brings investigation workflows, execution timelines, evidence relationships, failure analysis, incident replay, counterfactual experiments, reliability metrics, and report generation into one workspace.
+TRACE-LAB brings investigation, replay, experimentation, and reliability analysis into one workflow.
 
-Instead of relying entirely on model-generated explanations, TRACE-LAB emphasizes recorded execution evidence and measurable outcomes.
+## Core Features
 
-## Features
+### 1. AI Agent Investigations
 
-### Investigation Engine
+Create investigations around agent executions and inspect the evidence associated with an incident.
 
-Organize AI agent reliability investigations and examine execution evidence through a centralized workflow.
+The investigation interface includes:
 
-### Sentry Agent Tracing
+- Execution timelines.
+- Evidence graphs.
+- Failure analysis and autopsy workflows.
+- Correlation between recorded events.
+- Investigation-level reporting.
 
-Integrate Sentry instrumentation into AI agent workflows to support execution observability and debugging.
+Instead of treating an agent failure as a single error message, TRACE-LAB helps developers examine the sequence of events behind it.
 
-### Incident Command Center
+### 2. Observability with Sentry
 
-Centralize investigation context and provide an interface for examining agent execution incidents.
+TRACE-LAB integrates Sentry for application and AI execution observability.
 
-### Execution Timeline
+The instrumentation is designed to make execution behavior easier to inspect, including model and tool activity where instrumented and available.
 
-Visualize recorded execution events chronologically to understand the progression of an investigation.
+Sentry traces and spans should be treated as actual observability evidence, not simulated trace data.
 
-### Evidence Graph
+### 3. Incident Replay
 
-Connect related evidence and investigation events to make relationships between execution failures easier to understand.
+Recorded investigations can be opened through the replay workflow.
 
-### Failure Autopsy
+The replay endpoint is:
 
-Examine recorded failure evidence and investigate possible causes instead of relying solely on generated explanations.
+`GET /investigations/{investigation_id}/replay`
 
-### Incident Replay
+Replay reconstructs the investigation view from persisted evidence without executing the original agent again.
 
-Reconstruct persisted execution evidence without re-executing the original agent.
+This makes it possible to inspect a recorded incident without depending on the original execution environment or repeating external actions.
 
-Replay uses recorded information and avoids exposing sensitive prompts and tool contents.
+### 4. Counterfactual Experiments
 
-### Counterfactual Experiments
+TRACE-LAB supports baseline-versus-intervention experiments.
 
-Compare baseline and intervention model executions using the same supplied task and configuration.
+The purpose is to evaluate a proposed change against a baseline and inspect whether the observed outcome differs.
 
-Recorded measurements include:
+This makes debugging more experimental:
 
-- Model execution status
-- Execution latency
-- Provider-reported prompt tokens
-- Provider-reported completion tokens
-- Sanitized failure categories
-- Experiment timestamps
+1. Establish a baseline.
+2. Define an intervention.
+3. Compare the outcomes.
+4. Inspect the resulting evidence.
 
-### Reliability Fingerprint
+### 5. Reliability Metrics
 
-Calculate evidence-based reliability metrics from persisted experiment records.
+The workbench tracks reliability indicators such as:
 
-Metrics include:
+- Success and failure rates.
+- p50 and p95 latency.
+- Provider-reported token usage.
+- Model profiles.
+- Failure distributions.
+- Cost estimates when configured.
 
-- Success rate
-- Failure rate
-- p50 execution latency
-- p95 execution latency
-- Prompt and completion token consumption
-- Model-specific reliability profiles
-- Failure distribution
-- Optional cost estimates using explicitly configured pricing
+These measurements help developers understand reliability and performance beyond whether an agent produced an answer.
 
-Missing measurements remain unavailable rather than being represented as zero.
+### 6. Reports
 
-### Investigation Reports
+Investigation results can be exported in:
 
-Export reliability and experiment evidence in Markdown and JSON formats.
+- Markdown.
+- JSON.
 
-Reports include recorded experiment outcomes, reliability metrics, and measurement limitations while excluding prompts and model outputs.
-
-### Security Hardening
-
-Security-related functionality includes:
-
-- Request correlation IDs
-- HTTP security response headers
-- Validation of declared request body sizes
-- Repository secret-scanning checks
-- Security and deployment documentation
-
-These protections complement rather than replace authentication, authorization, rate limiting, and deployment-level security controls.
-
----
+Reports make it easier to preserve findings, share evidence, and communicate reliability results.
 
 ## Architecture
 
-The system is organized around a React frontend, FastAPI backend, persistent investigation data, model-provider integrations, and observability.
-
-| Component | Responsibility |
-|---|---|
-| React frontend | Investigation dashboards and visualization |
-| FastAPI backend | API endpoints and investigation workflows |
-| SQLite | Persistent investigation and experiment records |
-| Ollama | Local model inference |
-| OpenAI-compatible API | Model execution interface |
-| Sentry | Application and agent observability |
-
-## Technology Stack
-
 | Layer | Technology |
 |---|---|
-| Frontend | React |
-| Language | TypeScript |
+| Frontend | React 19, TypeScript |
 | Frontend tooling | Vite |
-| Backend | Python |
-| API framework | FastAPI |
-| Data persistence | SQLite |
-| Model execution | OpenAI-compatible API |
-| Local model provider | Ollama |
+| Backend | Python 3.13, FastAPI |
+| Persistence | SQLite |
+| Model interface | OpenAI-compatible API |
+| Local model support | Ollama |
 | Observability | Sentry |
-| Testing | Pytest |
-| Version control | Git and GitHub |
 
----
+The backend handles investigation workflows, persistence, replay, and experiment operations. The frontend provides the investigation and analysis interface.
 
-## Project Structure
+## Privacy and Security
 
-The repository is organized into backend services, frontend components, automated tests, documentation, and utility scripts.
+Privacy is an engineering requirement, not an afterthought.
 
-- `backend/` — API endpoints, investigation logic, experiments, replay, reliability metrics, reports, and security middleware.
-- `frontend/` — React and TypeScript application.
-- `tests/` — Backend regression and feature tests.
-- `docs/` — Architecture, security, demo, submission, and release documentation.
-- `scripts/` — Security scanning and release validation utilities.
+TRACE-LAB is designed to:
 
----
+- Exclude sensitive prompts and model outputs from persisted investigation data and telemetry.
+- Exclude tool arguments from persisted investigation data and telemetry.
+- Validate incoming request sizes.
+- Apply security headers.
+- Use correlation IDs to support request-level investigation.
+- Avoid exposing secrets through diagnostic output.
+- Exclude sensitive local directories and files from tool-safety operations.
+
+Do not submit API keys, credentials, or private data as test inputs.
 
 ## Getting Started
 
 ### Prerequisites
 
-- Python 3.13 or compatible version
-- Node.js 22 or compatible version
-- npm
-- Git
-- Ollama or another OpenAI-compatible model provider
-- Sentry project and DSN for telemetry integration
+- Python 3.13.
+- Node.js and npm.
+- Ollama or another compatible model API.
+- Git.
 
-### Clone the repository
+### 1. Clone the Repository
 
 ```bash
 git clone https://github.com/sreevatsa33/TRACE-LAB.git
 cd TRACE-LAB
 ```
 
-### Backend setup
-
-Create and activate a virtual environment:
+### 2. Set Up the Backend
 
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-```
-
-Install the project's Python dependencies:
-
-```bash
 pip install -r requirements.txt
 ```
 
-### Frontend setup
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-### Model provider
-
-TRACE-LAB supports an Ollama-based local model workflow through an OpenAI-compatible API.
-
-Example configuration:
-
-- Base URL: `http://localhost:11434/v1`
-- Example model: `qwen2.5:3b`
-
-Ensure Ollama is running and the selected model is available before running model-dependent experiments.
-
-### Sentry configuration
-
-Configure your Sentry DSN through the project's environment configuration.
-
-Do not commit API keys, DSNs containing sensitive credentials, or other secrets.
-
-### Backend startup
-
-Start the FastAPI application using the entry point configured in the repository. For example, if the application is exposed as `app` in `backend/main.py`:
+Start the API:
 
 ```bash
 uvicorn backend.main:app --reload
 ```
 
----
+### 3. Set Up the Frontend
 
-## Testing
+Open another terminal:
 
-### Backend tests
+```bash
+cd TRACE-LAB/frontend
+npm install
+npm run dev
+```
 
-Run from the repository root:
+### 4. Run the Tests
+
+Backend:
 
 ```bash
 python -m pytest -q
 ```
 
-### Frontend production build
+Frontend production build:
 
 ```bash
 cd frontend
 npm run build
 ```
 
-### Security checks
+### 5. Run with a Local Model
 
-```bash
-python scripts/security_check.py
-```
+TRACE-LAB supports OpenAI-compatible model APIs, including Ollama.
 
-### Release validation
+Start Ollama and make the intended model available before running an investigation. Configure the application to use the appropriate local API endpoint and model.
 
-```bash
-python scripts/release_check.py
-```
+## Typical Workflow
 
----
+1. Open an investigation.
+2. Inspect the execution timeline and evidence graph.
+3. Analyze the failure.
+4. Replay the recorded incident.
+5. Run a baseline-versus-intervention experiment.
+6. Compare reliability metrics.
+7. Export the investigation report.
 
-## Reliability and Measurement Philosophy
+## Project Goals
 
-TRACE-LAB is built around evidence-based reliability analysis.
+TRACE-LAB is built around three principles:
 
-A reliability dashboard is only useful when its measurements accurately represent what happened during execution.
+- **Understand failures:** inspect the evidence behind an agent's behavior.
+- **Test improvements:** compare interventions rather than relying on intuition.
+- **Measure reliability:** evaluate latency, token usage, and execution outcomes.
 
-The project follows several principles:
+Reliable AI systems need more than good answers. They need observable, testable, and explainable execution.
 
-- **No fabricated token usage:** Token counts are recorded only when reported by the model provider.
-- **No assumed costs:** Cost estimates require explicitly configured model pricing.
-- **Evidence-based replay:** Incident replay reconstructs persisted evidence rather than silently executing an agent again.
-- **Privacy-conscious telemetry:** Sensitive prompts, model outputs, and tool contents should not be included in telemetry attributes or reports.
-- **Explicit limitations:** Metrics that cannot be measured from available records should remain unavailable.
-- **Reproducibility:** Experiments preserve relevant metadata to support comparison of execution outcomes.
+## Project Status
 
-## Current Limitations
-
-- Token metrics depend on provider-reported usage.
-- Cost estimates depend on explicitly configured model pricing.
-- Reliability metrics are limited to persisted experiment data.
-- Retry, recovery, and tool-success rates require corresponding execution records.
-- Incident replay reconstructs stored evidence; it does not re-run the original agent.
-- Sentry telemetry must be verified in the connected Sentry project to establish successful end-to-end instrumentation.
-
-These limitations are intentional: TRACE-LAB avoids presenting estimates as verified measurements.
-
----
-
-## Documentation
-
-- [Architecture](docs/architecture.md)
-- [Security Hardening](docs/security-hardening.md)
-- [Demo Script](docs/DEMO_SCRIPT.md)
-- [Challenge Submission](docs/CHALLENGE_SUBMISSION.md)
-- [Release Checklist](docs/RELEASE_CHECKLIST.md)
-
----
-
-## Roadmap
-
-- [x] Investigation foundation
-- [x] Investigation engine
-- [x] Trace data architecture
-- [x] Sentry Agent Tracing integration
-- [x] React and TypeScript frontend
-- [x] Incident Command Center
-- [x] Execution Timeline
-- [x] Evidence Graph
-- [x] Failure Autopsy
-- [x] Incident Replay
-- [x] Counterfactual Experiments
-- [x] Reliability Fingerprint
-- [x] Investigation Reports
-- [x] Security hardening implementation
-- [ ] Final release validation
-- [ ] End-to-end demo and submission
-
----
+TRACE-LAB is an evolving AI agent reliability workbench. Features and workflows are being developed and refined.
 
 ## Contributing
 
-Contributions, bug reports, and suggestions are welcome.
+Contributions, bug reports, and technical suggestions are welcome.
 
-1. Fork the repository.
-2. Create a feature branch.
-3. Implement and test your changes.
-4. Submit a pull request with a clear description of the problem and solution.
+For changes involving investigations, replay, experiments, or telemetry, include tests that demonstrate the expected behavior.
 
-Please avoid committing credentials, private prompts, sensitive execution data, or other secrets.
+## License
 
-## Author
-
-**Sreevatsa Rajesh**
-
-- GitHub: [@sreevatsa33](https://github.com/sreevatsa33)
-- Repository: [TRACE-LAB](https://github.com/sreevatsa33/TRACE-LAB)
-
----
-
-<div align="center">
-
-**TRACE-LAB — Making AI agent reliability measurable.**
-
-</div>
+See the repository for licensing information.
